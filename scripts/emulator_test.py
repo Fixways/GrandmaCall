@@ -155,6 +155,30 @@ def crashes():
     return [l for l in log.splitlines() if NENEK in l or SENDER in l or "FATAL" in l]
 
 
+def call():
+    """Grandma taps the icon after her phone has forgotten the app: a cold start, the usual case."""
+    if alarm_players():
+        tap_screen()
+        until(lambda: not alarm_players(), 6)
+    sh(f"am force-stop {SENDER}")
+    time.sleep(1.5)
+    return tap_icon()
+
+
+def sketch(image, columns=27, rows=30):
+    """The screen as letters, so that the text log shows what a picture would."""
+    small = cv2.resize(image, (columns, rows), interpolation=cv2.INTER_AREA).astype(int)
+    def letter(p):
+        b, g, r = p
+        if max(p) < 70: return "#"
+        if min(p) > 200: return "W"
+        if g > 170 and r < 130 and b < 130: return "g"
+        if r > 170 and g < 120: return "r"
+        if r > 170 and g > 170 and b < 120: return "y"
+        return "."
+    return "\n".join("      " + "".join(letter(p) for p in row) for row in small)
+
+
 def answer(name):
     """Stops a running alarm by touch and checks both sides."""
     time.sleep(1.5)
@@ -232,74 +256,105 @@ def main(folder):
     said = until(lambda: next((words(n) for n in nodes() if "answered in" in words(n)), None), 15)
     check("sender's connection test", said, said)
 
-    # ---- call 1: phone in use, Nenek in the background
+    # ---- phone in use, Nenek in the background
     before, maximum = alarm_volume(3)
     sh("input keyevent 3")
     time.sleep(1)
     start = time.time()
-    tap_icon()
+    call()
     appeared = until(alarm_screen, 12, 0.1)
     check("in use: fullscreen alarm opens over another app", appeared, f"{time.time() - start:.1f}s {resumed()}")
     players = until(alarm_players, 5)
     check("in use: alarm sound is playing", players, players)
     check("in use: volume went to maximum", alarm_volume()[0] == maximum, f"{before} -> {alarm_volume()}")
     check("in use: vibrating", "com.home.nenek" in sh("dumpsys vibrator_manager"))
-    time.sleep(1.2)
+    time.sleep(2)
     image = shot("alarm-in-use")
+    print(sketch(image))
+    print("   windows:", [l.strip()[:120] for l in sh("dumpsys window windows").splitlines() if re.match(r"\s*Window #\d+", l)][:12])
     dark = (image.max(axis=2) < 60).astype(np.uint8)
-    green = image[5, image.shape[1] // 2]
+    corners = [image[int(image.shape[0] * y), int(image.shape[1] * x)].tolist() for y, x in ((.03, .5), (.5, .01), (.97, .1))]
     ys, xs = np.where(dark[: int(dark.shape[0] * 0.89)] > 0)
     area = (np.ptp(xs) * np.ptp(ys)) / dark.size if len(xs) else 0
-    check("alarm colours and size", green[1] > 200 and area > 0.55, f"background BGR {green.tolist()}, lettering covers {area:.0%}")
+    green = all(g > 200 and b < 90 and r < 120 for b, g, r in corners)
+    check("alarm colours and size", green and area > 0.55, f"background BGR {corners}, lettering covers {area:.0%}")
     answer("in use")
-    check("in use: Grandma sees API DAH TERIMA", sender_says("API DAH"))
-    shot("sender-answered")
     check("in use: volume restored", until(lambda: alarm_volume()[0] == before, 5), alarm_volume())
-    check("Grandma's screen returns to PANGGIL API", until(lambda: find("PANGGIL API"), 12))
-    shot("sender-idle")
+    time.sleep(6)
+    seen = visible()
+    check("Grandma's screen returns to PANGGIL API", "PANGGIL API" in seen, seen)
+    print(sketch(shot("sender-idle")))
 
-    # ---- touches during the first second do not answer
-    count = len(history())
-    tap_icon()
-    until(alarm_screen, 12, 0.05)
-    for _ in range(3):
-        tap_screen()
-    check("hurried touches do not answer the alarm", until(alarm_players, 3) and alarm_screen(), resumed())
-
-    # ---- rotation and returning to the app make no new call
-    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+    # ---- what Grandma sees after the answer (nothing else is measured, because it shows for 5 seconds)
+    call()
+    until(alarm_players, 12, 0.1)
     time.sleep(2)
-    shot("alarm-landscape")
+    tap_screen()
+    seen = visible()
+    check("Grandma sees API DAH TERIMA", "API DAH TERIMA" in seen, seen)
+    shot("sender-answered")
+    time.sleep(6)
+
+    # ---- someone tapping all the time, as in a game: nothing in the first second counts
+    w, h = size()
+    sh(f"am force-stop {SENDER}")
+    tap_icon()
+    end = time.time() + 15
+    while time.time() < end:
+        for button in (1, 0):
+            adb("emu", "event", "mouse", str(w // 2), str(h // 2), "0", str(button))
+        if history()[-1][0] == "ANSWERED" and len(history()) == 3:
+            break
+    rows = history()
+    check("constant tapping cannot answer within the first second", rows[-1][3] is not None and rows[-1][3] >= 1000, rows)
+    time.sleep(8)
+
+    # ---- rotation, going home and coming back make no new call
+    count = len(history())
+    sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+    time.sleep(3)
+    print(sketch(shot("sender-landscape"), 40, 16))
+    sh("settings put system user_rotation 0")
+    time.sleep(2)
+    check("rotation makes no call", len(history()) == count, history())
+    sh("input keyevent 3")
+    time.sleep(1)
+    sh("input keyevent 187")
+    time.sleep(3)
+    tap_screen()
+    time.sleep(3)
+    check("returning through Recents makes no call", len(history()) == count and SENDER in resumed(), f"{len(history())} of {count}, {resumed()}")
+
+    # ---- the icon again while the app is still open in the background: that is a call
+    sh("input keyevent 3")
+    time.sleep(1)
+    tap_icon()
+    check("icon while still open: calls", until(alarm_players, 12), len(history()))
+    until(alarm_screen, 6)
+    sh("settings put system user_rotation 1")
+    time.sleep(3)
+    print(sketch(shot("alarm-landscape"), 40, 16))
     sh("settings put system user_rotation 0")
     time.sleep(1)
-    answer("second call")
-    time.sleep(7)
-    sh("settings put system user_rotation 1")
-    time.sleep(2)
-    shot("sender-landscape")
-    sh("settings put system user_rotation 0; input keyevent 3")
-    time.sleep(1)
-    sh(f"am start -f 0x10100000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {SENDER}/.MainActivity")
-    time.sleep(3)
-    check("rotation and recents make no extra call", len(history()) == count + 1, history())
+    answer("icon while still open")
+    check("exactly one new call", len(history()) == count + 1, history())
 
     # ---- without "Appear on top": banner with a working STOP button
     sh(f"appops set {NENEK} SYSTEM_ALERT_WINDOW ignore; input keyevent 3")
-    tap_icon()
+    call()
     check("banner only: sound still plays", until(alarm_players, 12), resumed())
     time.sleep(2)
-    shot("alarm-banner")
+    print(sketch(shot("alarm-banner")))
     sh("cmd statusbar expand-notifications")
     time.sleep(2)
-    shot("alarm-shade")
-    check("banner only: STOP button found", tap("STOP", exact=True, scroll=0) or tap("Stop", exact=True, scroll=0))
-    check("banner only: STOP ends the alarm", until(lambda: not alarm_players(), 8))
+    check("banner only: STOP button works", tap("STOP", exact=True, scroll=0) and until(lambda: not alarm_players(), 8), visible())
     sh(f"cmd statusbar collapse; appops set {NENEK} SYSTEM_ALERT_WINDOW allow")
     time.sleep(6)
 
     # ---- locked with a PIN, screen off
     sh("locksettings set-pin 1234; svc power stayon false")
     sh("input keyevent 223")
+    sh(f"am force-stop {SENDER}")
     time.sleep(3)
     asleep = "Asleep" in sh("dumpsys power | grep mWakefulness=") or "Dozing" in sh("dumpsys power | grep mWakefulness=")
     tap_icon()
@@ -314,6 +369,7 @@ def main(folder):
     sh("input keyevent 223; dumpsys battery unplug")
     time.sleep(2)
     doze = sh("dumpsys deviceidle force-idle deep")
+    sh(f"am force-stop {SENDER}")
     time.sleep(3)
     tap_icon()
     check("deep Doze: alarm", until(alarm_players, 25, 0.3), doze)
@@ -329,7 +385,7 @@ def main(folder):
     # ---- killed while ringing: rings again, volume still restored in the end
     alarm_volume(3)
     sh("input keyevent 224")
-    tap_icon()
+    call()
     until(alarm_players, 12)
     time.sleep(2)
     sh(f"kill -9 $(pidof {NENEK})")
@@ -358,12 +414,17 @@ def main(folder):
     time.sleep(1)
     sh("input text 1234; input keyevent 66")
     until(lambda: "RUNNING_UNLOCKED" in sh("am get-started-user-state 0"), 40, 1)
-    time.sleep(8)
+    until(lambda: float(sh("cat /proc/loadavg").split()[0]) < 4.0, 150, 5)
     sh("input keyevent 3")
+    time.sleep(2)
+    print("   user:", sh("am get-started-user-state 0").strip(), "|", resumed(), "| Wi-Fi:", re.findall(r"inet [\d.]+", sh("ip -4 addr show wlan0")))
     adb("logcat", "-c")
     # The listener was started by the restart and not by a person: the strictest case for Android 17's sound rules.
-    tap_icon()
-    check("after restart: sound with nobody having opened Nenek", until(alarm_players, 25), alarm_players())
+    print("   started:", tap_icon().strip()[:300])
+    if not check("after restart: sound with nobody having opened Nenek", until(alarm_players, 40), alarm_players()):
+        print("   sender shows:", visible(), resumed())
+        print("   nenek:", events(8))
+        print("\n".join(l for l in adb("logcat", "-d").splitlines() if SENDER in l or NENEK in l or "ardening" in l)[-5000:])
     time.sleep(2)
     hard = [l for l in adb("logcat", "-d").splitlines() if "AudioHardening" in l or ("ardening" in l and NENEK in l)]
     muted = [l for l in sh("dumpsys audio").splitlines() if NENEK in l and "ardening" in l]

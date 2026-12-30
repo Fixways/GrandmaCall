@@ -149,6 +149,8 @@ class AlarmEngine(
         val hide = AlarmActivity.visible
         if (hide == bannerHidden) return
         bannerHidden = hide
+        // Normally gone already. This is the safety net if the drawing callback never came.
+        if (hide) main.post { overlay.hide() }
         attempt("notification") { AlarmNotifications.showAlarm(app, alarm.test, quiet = hide) }
     }
 

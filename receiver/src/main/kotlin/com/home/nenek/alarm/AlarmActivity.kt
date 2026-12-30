@@ -2,6 +2,7 @@ package com.home.nenek.alarm
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.MotionEvent
@@ -53,6 +54,7 @@ class AlarmActivity : ComponentActivity() {
         }
         goFullscreen(hideNavigation = false)
         volumeControlStream = AudioManager.STREAM_ALARM
+        window.setBackgroundDrawable(ColorDrawable(core.settings.now.theme.background.toInt()))
 
         setContent {
             BackHandler { /* Only a tap on the screen answers the call. */ }
@@ -70,7 +72,10 @@ class AlarmActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
-        core.alarm.screenIsShowing()
+        // The overlay stays until this screen has really been drawn, so the alarm never blinks off.
+        val content = window.decorView
+        content.viewTreeObserver.registerFrameCommitCallback { runOnUiThread { core.alarm.screenIsShowing() } }
+        content.invalidate()
     }
 
     override fun onPause() {

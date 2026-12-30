@@ -287,6 +287,10 @@ def main(folder):
     area = (np.ptp(xs) * np.ptp(ys)) / dark.size if len(xs) else 0
     green = all(g > 200 and b < 90 and r < 120 for b, g, r in corners)
     check("alarm colours and size", green and area > 0.55, f"background BGR {corners}, lettering covers {area:.0%}")
+    image = shot("alarm-after-banner")
+    top = image[: image.shape[0] // 4]
+    white = float(((top.min(axis=2) > 200).sum()) / (top.shape[0] * top.shape[1]))
+    check("no banner on top of the fullscreen alarm", white < 0.02, f"{white:.1%} white")
     answer("in use")
     check("in use: volume restored", until(lambda: alarm_volume()[0] == before, 5), alarm_volume())
     time.sleep(6)
@@ -294,17 +298,24 @@ def main(folder):
         print("   pressed Got it on Grandma's screen, as the guide says")
     seen = visible()
     check("Grandma's screen returns to PANGGIL API", "PANGGIL API" in seen, seen)
-    print(sketch(shot("sender-idle")))
+    idle = shot("sender-idle")
+    print(sketch(idle))
 
     # ---- what Grandma sees after the answer (nothing else is measured, because it shows for 5 seconds)
     call()
     until(alarm_screen, 12, 0.1)
     time.sleep(2)
     tap_screen()
-    time.sleep(0.7)
-    print(sketch(shot("sender-answered")))
-    seen = visible()
-    check("Grandma sees API DAH TERIMA", "API DAH TERIMA" in seen, seen)
+    # Pictures, because reading the screen as text takes longer than the five seconds it shows.
+    frames = [shot(f"sender-answered-{n}") for n in range(6)]
+    def lettering(image):
+        return (image[:, :, 1] > 150) & (image[:, :, 0] < 120) & (image[:, :, 2] < 140)
+    def on_black(image):
+        return image[int(image.shape[0] * 0.97), image.shape[1] // 2].max() < 40
+    answered = [f for f in frames if on_black(f) and lettering(f).mean() > 0.08 and (lettering(f) != lettering(idle)).mean() > 0.08]
+    check("Grandma sees a different green message after the answer", answered, f"{len(answered)} of {len(frames)} pictures")
+    if answered:
+        print(sketch(answered[0], 40, 30))
     time.sleep(6)
 
     # ---- someone tapping all the time, as in a game: nothing in the first second counts
@@ -337,6 +348,21 @@ def main(folder):
     tap_screen()
     time.sleep(3)
     check("returning through Recents makes no call", len(history()) == count and SENDER in resumed(), f"{len(history())} of {count}, {resumed()}")
+
+    # ---- leaving the alarm screen without answering: it comes back
+    call()
+    until(alarm_screen, 12)
+    time.sleep(2)
+    sh("input keyevent 3")
+    time.sleep(1)
+    check("home button does not end the alarm", until(alarm_screen, 12) and alarm_players(), resumed())
+    answer("after the home button")
+    time.sleep(6)
+    tap_icon()
+    time.sleep(3)
+    answer("restored call")
+    time.sleep(7)
+    count = len(history())
 
     # ---- the icon again while the app is still open in the background: that is a call
     sh("input keyevent 3")

@@ -55,10 +55,14 @@ object AlarmNotifications {
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()
 
-    /** Posts or refreshes the alarm notification. Returns false if notifications are switched off. */
-    fun showAlarm(context: Context, test: Boolean): Boolean {
+    /**
+     * Posts or refreshes the alarm notification. Returns false if notifications are switched off.
+     * [quiet] is for when the fullscreen alarm is already on the display: the same notification
+     * stays in the shade, but Android takes its banner off the alarm.
+     */
+    fun showAlarm(context: Context, test: Boolean, quiet: Boolean = false): Boolean {
         val fullScreen = PendingIntent.getActivity(context, 10, AlarmActivity.intent(context), FLAGS)
-        val notification = Notification.Builder(context, ALARM_CHANNEL)
+        val notification = Notification.Builder(context, if (quiet) LISTENER_CHANNEL else ALARM_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (test) "NENEK PANGGIL (test)" else "NENEK PANGGIL")
             .setContentText("Tap to open, or press STOP")
@@ -68,7 +72,7 @@ object AlarmNotifications {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreen)
-            .setFullScreenIntent(fullScreen, true)
+            .apply { if (!quiet) setFullScreenIntent(fullScreen, true) }
             // Android 14 and newer let people swipe away ongoing notifications. Swiping is not an
             // answer, so the service puts it straight back while the alarm is running.
             .setDeleteIntent(service(context, 11, ListenerService.ACTION_ALARM_SWIPED))

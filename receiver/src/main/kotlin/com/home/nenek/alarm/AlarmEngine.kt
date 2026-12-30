@@ -66,6 +66,9 @@ class AlarmEngine(
     private var focus: AudioFocusRequest? = null
     private var ticks = 0
 
+    /** The banner has been taken off because the alarm fills the screen. */
+    private var bannerHidden = false
+
     private val attributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -81,6 +84,7 @@ class AlarmEngine(
         wakeLock.acquire(WAKE_MS)
         _active.value = Active(test, SystemClock.elapsedRealtime())
         ticks = 0
+        bannerHidden = false
         val sounding = startSound()
         val vibrating = attempt("vibration") { startVibration() } ?: false
         val shown = attempt("notification") { AlarmNotifications.showAlarm(app, test) } ?: false
@@ -125,11 +129,28 @@ class AlarmEngine(
     /** The notification was swiped away. That is not an answer. */
     fun notificationSwiped() {
         val alarm = _active.value ?: return
-        AlarmNotifications.showAlarm(app, alarm.test)
+        AlarmNotifications.showAlarm(app, alarm.test, quiet = AlarmActivity.visible)
         main.post { openScreen() }
     }
 
-    fun screenIsShowing() = overlay.hide()
+    /** The fullscreen alarm has reached the display. */
+    fun screenIsShowing() {
+        overlay.hide()
+        worker.post { updateBanner() }
+    }
+
+    /**
+     * Banner off while the alarm fills the screen, back on if the person left it. The tick does the
+     * second part, never the activity itself: posting from onPause could reopen the screen in a loop.
+     */
+    @Synchronized
+    private fun updateBanner() {
+        val alarm = _active.value ?: return
+        val hide = AlarmActivity.visible
+        if (hide == bannerHidden) return
+        bannerHidden = hide
+        attempt("notification") { AlarmNotifications.showAlarm(app, alarm.test, quiet = hide) }
+    }
 
     // ---- sound -------------------------------------------------------------------------------
 
@@ -275,7 +296,10 @@ class AlarmEngine(
                     }
                 }
                 if (ticks % 30 == 0) attempt("vibration") { startVibration() }
-                if (!AlarmActivity.visible && ticks % 3 == 0) main.post { openScreen() }
+                if (ticks % 3 == 0) {
+                    updateBanner()
+                    if (!AlarmActivity.visible) main.post { openScreen() }
+                }
                 worker.postDelayed(this, 1_000)
             }
         }

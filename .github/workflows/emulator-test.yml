@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@v5
 
@@ -37,6 +38,7 @@ jobs:
           [ -n "$image" ] || image=$(echo "$images" | grep -E ';google_apis' | grep -v playstore | sort -V | head -1)
           echo "Using $image"
           sdkmanager --install "$image" emulator platform-tools > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --name test --package "$image" --device pixel_6 --force
           pip install --quiet opencv-python-headless
 
@@ -44,13 +46,19 @@ jobs:
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
-          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
-            || { tail -50 emulator.log; exit 1; }
+          pid=$!
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for i in $(seq 200); do
+            kill -0 $pid 2>/dev/null || { echo "The emulator stopped"; tail -50 emulator.log; exit 1; }
+            [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && echo "Booted after $((i * 3)) s" && exit 0
+            sleep 3
+          done
+          tail -50 emulator.log; exit 1
 
       - name: Make calls
         run: python3 -u scripts/emulator_test.py apks
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: emulator-screenshots

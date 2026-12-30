@@ -63,6 +63,10 @@ def words(node):
     return node.get("text") or node.get("content-desc") or ""
 
 
+def visible():
+    return [words(n) for n in nodes() if words(n)]
+
+
 def find(label, exact=False):
     for node in nodes():
         if (words(node) == label) if exact else (label.lower() in words(node).lower()):
@@ -82,7 +86,7 @@ def tap(label, exact=False, scroll=8):
         w, h = size()
         sh(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 300")
         time.sleep(0.6)
-    print("   not on screen:", label, "| visible:", [words(n) for n in nodes() if words(n)])
+    print("   not on screen:", label, "| visible:", visible())
     return False
 
 
@@ -174,7 +178,7 @@ def main(folder):
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     sh("settings put system screen_off_timeout 1800000; svc power stayon true; locksettings set-disabled false")
     # A fresh virtual phone is busy for a while. Its own frozen-app dialogs would cover the apps.
-    sh("settings put global hide_error_dialogs 1")
+    sh("settings put global hide_error_dialogs 1; settings put secure show_ime_with_hard_keyboard 0")
     until(lambda: float(sh("cat /proc/loadavg").split()[0]) < 3.0, 240, 5)
     sh("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
     time.sleep(3)
@@ -188,7 +192,7 @@ def main(folder):
 
     # ---- Nenek starts and listens
     sh(f"am start -n {NENEK}/.ui.MainActivity")
-    check("Nenek opens", until(lambda: find("Listen for calls"), 30), [words(n) for n in nodes()][:14])
+    check("Nenek opens", until(lambda: find("Listen for calls"), 30), visible())
     listening = until(lambda: "28620" in sh("ss -ltn 2>/dev/null || netstat -ltn"), 20)
     check("Nenek listens on its port", listening, events(4))
     shot("nenek-home")
@@ -216,12 +220,12 @@ def main(folder):
     tap("Type the code")
     tap("Code", exact=True)
     sh(f"input text {fields['c']}")
-    sh("input keyevent 111")
-    tap("Address")
+    tap("Address, for example")
     sh(f"input text {fields['a']}")
-    sh("input keyevent 111")
+    time.sleep(1)
+    shot("sender-typed-code")
     tap("Pair", exact=True)
-    if not check("pairing succeeds", until(lambda: find("Paired with"), 20), [words(n) for n in nodes()][:8]):
+    if not check("pairing succeeds", until(lambda: find("Paired with"), 20), visible()):
         print_problem()
         return
     tap("Test connection")

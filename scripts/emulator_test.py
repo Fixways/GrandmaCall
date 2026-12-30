@@ -450,13 +450,20 @@ def main(folder):
     ready = until(lambda: "28620" in sh("ss -ltn 2>/dev/null || netstat -ltn"), 90, 2)
     locked = "RUNNING_LOCKED" in sh("dumpsys activity users") or "RUNNING_LOCKED" in sh("am get-started-user-state 0")
     check("restart: listening before the first unlock", ready and locked, f"locked={locked} " + events(3))
-    for _ in range(5):
+    print("   unlock:", sh("locksettings verify --old 1234").strip())
+    for _ in range(6):
+        if "RUNNING_UNLOCKED" in sh("am get-started-user-state 0"):
+            break
         sh(f"input keyevent 224; input swipe {w // 2} {h * 8 // 10} {w // 2} {h // 10} 250")
         time.sleep(2)
         sh("input text 1234; input keyevent 66")
         if until(lambda: "RUNNING_UNLOCKED" in sh("am get-started-user-state 0"), 15, 1):
             break
     until(lambda: float(sh("cat /proc/loadavg").split()[0]) < 4.0, 150, 5)
+    if not check("test phone could be unlocked", "RUNNING_UNLOCKED" in sh("am get-started-user-state 0")):
+        return
+    sh("input keyevent 224; wm dismiss-keyguard; input text 1234; input keyevent 66")
+    time.sleep(2)
     sh("input keyevent 3")
     time.sleep(2)
     print("   user:", sh("am get-started-user-state 0").strip(), "|", resumed(), "| Wi-Fi:", re.findall(r"inet [\d.]+", sh("ip -4 addr show wlan0")))

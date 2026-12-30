@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        goFullscreen()
+        goFullscreen(hideNavigation = true)
         core.prepare()
         when (core.pairing.value) {
             Pairing.PAIRED -> {
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) goFullscreen()
+        if (hasFocus) goFullscreen(hideNavigation = true)
     }
 }
 

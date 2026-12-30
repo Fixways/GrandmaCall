@@ -203,6 +203,7 @@ class MaintenanceActivity : ComponentActivity() {
                     Info("Switch off \"Pause app activity if unused\", or Android may remove this app's permissions after a few months.", Yellow)
                     Button("Open that setting", filled = false) { open(UnusedAppPause.settingsIntent(this@MaintenanceActivity)) }
                 }
+                Info("On the next screen Android may say \"Viewing full screen\". Press \"Got it\" once, so Grandma never sees that box.", Yellow)
                 Button("Finish. Show Grandma's screen") { finish() }
                 Button("Unpair", filled = false) { confirmUnpair = true }
             }

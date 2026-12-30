@@ -54,7 +54,7 @@ jobs:
             done
           } | tee releases/SIGNING-INFO.txt
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: GrandmaCall-APKs
           path: |
@@ -62,7 +62,7 @@ jobs:
             releases/SIGNING-INFO.txt
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: test-reports

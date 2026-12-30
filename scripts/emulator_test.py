@@ -181,10 +181,19 @@ def sketch(image, columns=27, rows=30):
 
 def answer(name):
     """Stops a running alarm by touch and checks both sides."""
-    time.sleep(1.5)
+    until(alarm_screen, 15)
+    time.sleep(2)
     tap_screen()
     stopped = until(lambda: not alarm_players(), 6)
-    check(f"{name}: touch stops the sound", stopped)
+    if not check(f"{name}: one touch stops the sound", stopped):
+        print(sketch(shot("problem")))
+        print("  ", sh("dumpsys power | grep mWakefulness="), resumed(), "\n   visible:", visible())
+        print("  ", [l.strip()[:110] for l in sh("dumpsys window windows").splitlines() if re.match(r"\s*Window #\d+", l)][:12])
+        for _ in range(5):  # Leave a clean state for the next scenario.
+            sh("input keyevent 224")
+            tap_screen()
+            if until(lambda: not alarm_players(), 4):
+                break
     check(f"{name}: alarm screen closes", until(lambda: not alarm_screen(), 6))
 
 
@@ -281,32 +290,36 @@ def main(folder):
     answer("in use")
     check("in use: volume restored", until(lambda: alarm_volume()[0] == before, 5), alarm_volume())
     time.sleep(6)
+    if tap("Got it", exact=True, scroll=0):
+        print("   pressed Got it on Grandma's screen, as the guide says")
     seen = visible()
     check("Grandma's screen returns to PANGGIL API", "PANGGIL API" in seen, seen)
     print(sketch(shot("sender-idle")))
 
     # ---- what Grandma sees after the answer (nothing else is measured, because it shows for 5 seconds)
     call()
-    until(alarm_players, 12, 0.1)
+    until(alarm_screen, 12, 0.1)
     time.sleep(2)
     tap_screen()
+    time.sleep(0.7)
+    print(sketch(shot("sender-answered")))
     seen = visible()
     check("Grandma sees API DAH TERIMA", "API DAH TERIMA" in seen, seen)
-    shot("sender-answered")
     time.sleep(6)
 
     # ---- someone tapping all the time, as in a game: nothing in the first second counts
     w, h = size()
+    calls = len(history())
     sh(f"am force-stop {SENDER}")
     tap_icon()
-    end = time.time() + 15
+    end = time.time() + 20
     while time.time() < end:
-        for button in (1, 0):
-            adb("emu", "event", "mouse", str(w // 2), str(h // 2), "0", str(button))
-        if history()[-1][0] == "ANSWERED" and len(history()) == 3:
+        sh(f"for i in 1 2 3 4 5 6; do input tap {w // 2} {h // 2}; done")
+        now = history()
+        if len(now) > calls and now[-1][0] == "ANSWERED":
             break
     rows = history()
-    check("constant tapping cannot answer within the first second", rows[-1][3] is not None and rows[-1][3] >= 1000, rows)
+    check("constant tapping cannot answer within the first second", len(rows) == calls + 1 and rows[-1][3] is not None and rows[-1][3] >= 1000, rows)
     time.sleep(8)
 
     # ---- rotation, going home and coming back make no new call
@@ -394,6 +407,7 @@ def main(folder):
     answer("killed while ringing")
     check("killed while ringing: volume restored", until(lambda: alarm_volume()[0] == 3, 5), alarm_volume())
 
+    check("every call in the history was answered", all(row[0] == "ANSWERED" for row in history()))
     print("--- history (status, duplicates, ms to alarm, ms to answer)")
     for row in history():
         print("   ", row)
@@ -410,25 +424,29 @@ def main(folder):
     ready = until(lambda: "28620" in sh("ss -ltn 2>/dev/null || netstat -ltn"), 90, 2)
     locked = "RUNNING_LOCKED" in sh("dumpsys activity users") or "RUNNING_LOCKED" in sh("am get-started-user-state 0")
     check("restart: listening before the first unlock", ready and locked, f"locked={locked} " + events(3))
-    sh("input keyevent 224; input keyevent 82")
-    time.sleep(1)
-    sh("input text 1234; input keyevent 66")
-    until(lambda: "RUNNING_UNLOCKED" in sh("am get-started-user-state 0"), 40, 1)
+    for _ in range(5):
+        sh(f"input keyevent 224; input swipe {w // 2} {h * 8 // 10} {w // 2} {h // 10} 250")
+        time.sleep(2)
+        sh("input text 1234; input keyevent 66")
+        if until(lambda: "RUNNING_UNLOCKED" in sh("am get-started-user-state 0"), 15, 1):
+            break
     until(lambda: float(sh("cat /proc/loadavg").split()[0]) < 4.0, 150, 5)
     sh("input keyevent 3")
     time.sleep(2)
     print("   user:", sh("am get-started-user-state 0").strip(), "|", resumed(), "| Wi-Fi:", re.findall(r"inet [\d.]+", sh("ip -4 addr show wlan0")))
     adb("logcat", "-c")
+    alarm_volume(3)
     # The listener was started by the restart and not by a person: the strictest case for Android 17's sound rules.
     print("   started:", tap_icon().strip()[:300])
     if not check("after restart: sound with nobody having opened Nenek", until(alarm_players, 40), alarm_players()):
         print("   sender shows:", visible(), resumed())
         print("   nenek:", events(8))
         print("\n".join(l for l in adb("logcat", "-d").splitlines() if SENDER in l or NENEK in l or "ardening" in l)[-5000:])
-    time.sleep(2)
-    hard = [l for l in adb("logcat", "-d").splitlines() if "AudioHardening" in l or ("ardening" in l and NENEK in l)]
-    muted = [l for l in sh("dumpsys audio").splitlines() if NENEK in l and "ardening" in l]
-    check("after restart: Android 17 does not mute it", not hard and not muted, (hard + muted)[:4])
+    time.sleep(1)
+    check("after restart: volume went to maximum", alarm_volume()[0] == maximum, alarm_volume())
+    players = alarm_players()
+    check("after restart: Android 17 does not mute it", players and all("mutedState:none" in l for l in players), players)
+    print("   Android's own notes:", [l[-230:] for l in sh("dumpsys audio").splitlines() if NENEK in l and "ardening" in l][-3:])
     check("after restart: alarm screen", until(alarm_screen, 6), resumed())
     answer("after restart")
 

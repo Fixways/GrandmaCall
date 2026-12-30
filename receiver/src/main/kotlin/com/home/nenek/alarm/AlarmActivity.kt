@@ -51,7 +51,7 @@ class AlarmActivity : ComponentActivity() {
         window.attributes = window.attributes.apply {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
         }
-        goFullscreen()
+        goFullscreen(hideNavigation = false)
         volumeControlStream = AudioManager.STREAM_ALARM
 
         setContent {

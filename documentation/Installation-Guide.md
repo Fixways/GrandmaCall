@@ -68,7 +68,7 @@ Do this on both phones: `Nenek-v1.0.apk` on your S24 Ultra, `PanggilApi-v1.0.apk
 3. **S24 Ultra:** press **Pair device**. A QR code appears for five minutes.
 4. **Grandma's phone:** press **Scan QR code** and point it at the S24.
 5. **Grandma's phone:** press **Test call**. The S24 rings loudly. Tap its screen, and check that Grandma's phone says it was answered.
-6. **Grandma's phone:** choose what the icon does, then press **Finish**.
+6. **Grandma's phone:** choose what the icon does, then press **Finish**. If Android says "Viewing full screen", press **Got it** once. Until then that box covers her screen and blocks her taps.
 7. **Grandma's phone:** put the Panggil Api icon alone on the first home screen.
 
 **If the camera does not work:** press **Type the code** and enter the code shown under the QR code. The address is optional.

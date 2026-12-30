@@ -76,14 +76,21 @@ fun BigTextBlock(lines: List<String>, color: Color, modifier: Modifier = Modifie
     }
 }
 
-/** Uses the whole display and hides the status and navigation bars. */
-fun Activity.goFullscreen() {
+/**
+ * Uses the whole display and hides the status bar.
+ *
+ * Hiding the navigation bar as well makes Android show "Viewing full screen, Got it" once per phone.
+ * That box swallows every touch until "Got it" is pressed, so a screen that must react to the very
+ * first tap has to keep the navigation bar. It is transparent there.
+ */
+fun Activity.goFullscreen(hideNavigation: Boolean) {
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.attributes = window.attributes.apply {
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     }
+    window.isNavigationBarContrastEnforced = false
     WindowInsetsControllerCompat(window, window.decorView).apply {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        hide(WindowInsetsCompat.Type.systemBars())
+        hide(if (hideNavigation) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.statusBars())
     }
 }

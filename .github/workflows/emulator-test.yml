@@ -1,0 +1,57 @@
+name: Emulator test
+
+# Installs both finished APKs on one Android 17 emulator and makes real calls between them.
+# Started by hand only, because it uses Actions minutes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get the APKs from the latest successful build
+        run: |
+          run=$(gh run list --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "Build run $run"
+          gh run download "$run" --name GrandmaCall-APKs --dir apks
+          find apks -type f
+
+      - name: Prepare the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          images=$(sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-37[^ |]*x86_64' | sort -u)
+          echo "Available:"; echo "$images"
+          image=$(echo "$images" | grep -E ';google_apis;' | sort -V | head -1)
+          [ -n "$image" ] || image=$(echo "$images" | grep -E ';google_apis' | grep -v playstore | sort -V | head -1)
+          echo "Using $image"
+          sdkmanager --install "$image" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd --name test --package "$image" --device pixel_6 --force
+          pip install --quiet opencv-python-headless
+
+      - name: Start the emulator
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
+            || { tail -50 emulator.log; exit 1; }
+
+      - name: Make calls
+        run: python3 -u scripts/emulator_test.py apks
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: shots/

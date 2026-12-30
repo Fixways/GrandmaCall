@@ -1,12 +1,12 @@
 # Installation guide
 
-**APKs are not included.** The apps were written in an environment that has no Android SDK and cannot download one. This project builds both APKs with one command, or on GitHub without a computer.
+The private GitHub repository `Fixways/GrandmaCall` builds both APKs. Create your signing key **before** you install anything, so later versions can update the apps.
 
 ## 1. Build the APKs
 
 ### Option A: GitHub Actions (no Android Studio)
 
-1. Put this project in a **private** GitHub repository, on a branch called `main`.
+1. The project is already in your private repository `Fixways/GrandmaCall`. Keep it private.
 2. Open **Actions > Create signing key (run once) > Run workflow**.
 3. Open the finished run and download `signing-key-KEEP-PRIVATE`. It is deleted after one day.
 4. Open `PASTE-INTO-GITHUB-SECRETS.txt`. In **Settings > Secrets and variables > Actions**, create two secrets with the names and values in that file.

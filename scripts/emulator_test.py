@@ -49,7 +49,13 @@ def nodes():
         sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml", timeout=40)
         text = sh("cat /sdcard/ui.xml")
         if "<hierarchy" in text:
-            return list(ET.fromstring(text[text.index("<?xml"):] if "<?xml" in text else text).iter("node"))
+            found = list(ET.fromstring(text[text.index("<?xml"):] if "<?xml" in text else text).iter("node"))
+            if any("isn't responding" in words(n) for n in found):
+                print("   emulator is slow:", [words(n) for n in found if words(n)][:1], flush=True)
+                sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS; input keyevent 66")
+                time.sleep(10)
+                continue
+            return found
     return []
 
 
@@ -167,6 +173,12 @@ def main(folder):
     print("Android", sh("getprop ro.build.version.release").strip(), "API", sh("getprop ro.build.version.sdk").strip())
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     sh("settings put system screen_off_timeout 1800000; svc power stayon true; locksettings set-disabled false")
+    # A fresh virtual phone is busy for a while. Its own frozen-app dialogs would cover the apps.
+    sh("settings put global hide_error_dialogs 1")
+    until(lambda: float(sh("cat /proc/loadavg").split()[0]) < 3.0, 240, 5)
+    sh("input keyevent 224; wm dismiss-keyguard; input keyevent 3")
+    time.sleep(3)
+    print("settled, load", sh("cat /proc/loadavg").strip(), flush=True)
     for apk in ("Nenek-v1.0.apk", "PanggilApi-v1.0.apk"):
         path = next(os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs if f == apk)
         out = adb("install", "-g", path, timeout=180)

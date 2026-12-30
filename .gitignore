@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+# Signing identity. Never commit these.
+signing.properties
+*.jks
+*.keystore
+releases/*.apk

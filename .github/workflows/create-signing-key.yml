@@ -1,0 +1,43 @@
+name: Create signing key (run once)
+
+# Makes a new release key and offers it as a download for one day.
+# Copy the two values into repository secrets and keep the .jks file somewhere safe.
+# Run this in a PRIVATE repository only: anyone who can see the run can download the key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse to run in a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "This repository is public. Create the key on your own computer instead (see the installation guide)."
+          exit 1
+
+      - name: Create the key
+        run: |
+          mkdir key && cd key
+          password=$(openssl rand -hex 20)
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore grandmacall-release.jks -storetype PKCS12 -alias grandmacall \
+            -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=GrandmaCall" \
+            -storepass "$password" -keypass "$password"
+          {
+            echo "Secret name: SIGNING_STORE_PASSWORD"
+            echo "$password"
+            echo
+            echo "Secret name: SIGNING_KEYSTORE_BASE64"
+            base64 -w0 grandmacall-release.jks
+            echo
+          } > PASTE-INTO-GITHUB-SECRETS.txt
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: signing-key-KEEP-PRIVATE
+          path: key/
+          retention-days: 1
